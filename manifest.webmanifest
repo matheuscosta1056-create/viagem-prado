@@ -1,0 +1,17 @@
+{
+  "name": "Viagem Prado",
+  "short_name": "Viagem Prado",
+  "description": "Acompanhamento de viagem de carro: paradas, horários, GPS e combustível",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b4f5c",
+  "theme_color": "#0b4f5c",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
