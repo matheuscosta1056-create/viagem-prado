@@ -1,6 +1,6 @@
 // Guarda o app no celular para abrir sem internet.
-// Ao trocar o index.html, aumente a versão abaixo (v7, v8...) para os celulares atualizarem.
-const CACHE = "viagem-prado-v6";
+// Ao trocar o index.html, aumente a versão abaixo (v8, v9...) para os celulares atualizarem.
+const CACHE = "viagem-prado-v7";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {

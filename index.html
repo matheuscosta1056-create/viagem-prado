@@ -241,11 +241,16 @@ const ORIGINAL = original();
 
 // ---------- estado salvo no celular ----------
 const KEY = "viagem-prado-v3";
-const fresh = () => ({ day:1, start:{1:TRIP[1].start}, ev:{1:{}}, log:[], pause:null, pauseAcc:0, gps:null, gpsOn:false, trip:null, base:null, live:null, fuel:{ range:600, fills:[] } });
+const fresh = () => ({ day:1, start:{1:TRIP[1].start}, ev:{1:{}}, log:[], pause:null, pauseAcc:0, gps:null, gpsOn:false, trip:null, base:null, live:null, fuel:{ tank:70, kml:9.5, ev:50, fills:[] } });
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || JSON.parse(localStorage.getItem("viagem-prado-v2")) || fresh(); } catch(e){ S = fresh(); }
 S = Object.assign(fresh(), S);
 if (!S.fuel || !S.fuel.fills) S.fuel = fresh().fuel;
+// carro híbrido: tank = litros, kml = consumo na estrada, ev = km que a carga de tomada rende
+const carOf = f => { const ok = (v, a, b, d) => Number.isFinite(v) && v >= a && v <= b ? v : d; const tank = ok(f.tank, 10, 200, 70);
+  return { tank, kml: ok(f.kml, 3, 40, f.range > 100 && f.range < 2000 ? Math.round(f.range / (tank * .9) * 10) / 10 : 9.5), ev: ok(f.ev, 0, 400, 50) }; };
+S.fuel = { ...carOf(S.fuel), fills:S.fuel.fills };
+const fuelRange = () => Math.round(S.fuel.tank * .9 * S.fuel.kml / 10) * 10; // deixa 10% do tanque de folga
 // base = roteiro recebido pelo link; trip = edições feitas em cima dele
 if (S.trip && !(Array.isArray(S.trip.days) && S.trip.days.length)) S.trip = null;
 let syncSoon = () => {};
@@ -367,20 +372,30 @@ function forecast(){
 }
 
 // ---------- combustível ----------
-const tripKm = (d = S.day) => kmBefore(d) + position(d).km;
+// segue o dia em andamento, e não o que está aberto na tela
+const fuelDay = () => trip().days.some((_, i) => lastEvent(i+1)) ? liveDay() : 1;
+const tripKm = (d = fuelDay()) => kmBefore(d) + position(d).km;
 function fuelState(){
   const fills = S.fuel.fills;
   const lastFill = fills.length ? fills[fills.length-1] : { km:0, place: T(1).stops[0].name + " (saída)" };
   const now = tripKm();
-  const left = Math.max(0, S.fuel.range - (now - lastFill.km));
+  // refaz o caminho: gasta primeiro a carga da tomada, depois a gasolina
+  const range = fuelRange(); let gas = range, bat = S.fuel.ev, at = 0, avg = null;
+  const run = km => { const d = Math.max(0, km - at), e = Math.min(bat, d); bat -= e; gas -= d - e; at = Math.max(at, km); };
+  fills.forEach(f => { run(f.km);
+    if (f.full !== false){ if (f.l > 5 && range - gas > 50) avg = (range - gas) / f.l; gas = range; }
+    else if (f.l) gas = Math.min(range, Math.max(0, gas) + f.l * S.fuel.kml);
+    if (f.plug) bat = S.fuel.ev; });
+  run(now); gas = Math.max(0, gas);
+  const left = gas + bat;
   // próximo posto planejado adiante
   const ahead = [];
-  trip().days.forEach((_, i) => { const d = i + 1; if (d < S.day) return; const base = kmBefore(d); T(d).stops.forEach(st => {
+  trip().days.forEach((_, i) => { const d = i + 1; if (d < fuelDay()) return; const base = kmBefore(d); T(d).stops.forEach(st => {
     const gone = E(d)[st.id+":dep"] || E(d)[st.id+":skip"] || (st.dep === undefined && E(d)[st.id+":arr"]);
     if (st.fuel && !gone) ahead.push({ st, k: base + st.km });
   }); });
   const nextFuel = ahead[0] || null;
-  return { left, now, lastFill, nextFuel, need: nextFuel ? Math.max(0, nextFuel.k - now) : 0 };
+  return { left, gas, bat, avg, range, now, lastFill, nextFuel, need: nextFuel ? Math.max(0, nextFuel.k - now) : 0 };
 }
 
 // ---------- painel estilo voo ----------
@@ -461,16 +476,18 @@ function render(){
   $("flight").innerHTML = flight();
 
   // combustível
-  const Fu = fuelState(), frac = Fu.left / S.fuel.range;
+  const Fu = fuelState(), frac = Math.min(1, Fu.gas / Fu.range);
   const color = frac > .45 ? "var(--ok)" : frac > .25 ? "#f59f00" : "var(--fuel)";
   const warn = Fu.nextFuel && Fu.left < Fu.need + 80;
   $("fuel").innerHTML = `<div class="top"><span style="font-size:26px">⛽</span>
-      <div><b>~${Math.round(Fu.left)} km</b><small>de autonomia estimada</small></div>
-      <button class="only-crew" data-a="fill">Abasteci</button></div>
+      <div><b>~${Math.round(Fu.left)} km</b><small>gasolina ${Math.round(Fu.gas)} km · bateria ${Math.round(Fu.bat)} km</small></div>
+      <button class="only-crew" data-a="fill">Registrar</button></div>
     <div class="gauge"><i style="width:${Math.max(3, frac*100)}%;background:${color}"></i></div>
     <div class="meta"><span>Último: ${esc(Fu.lastFill.place)}</span>
       <span>${Fu.nextFuel ? `Próximo posto: ${esc(Fu.nextFuel.st.name)} em ~${Math.round(Fu.need)} km` : ""}</span>
-      <button class="only-crew" data-a="range">Tanque cheio rende ${S.fuel.range} km</button></div>`;
+      <button class="only-crew" data-a="range">Tanque cheio rende ~${Fu.range} km · ajustar</button>
+      ${Fu.avg ? `<span>Última média: ${Fu.avg.toFixed(1).replace(".", ",")} km/l</span>` : ""}
+      <button data-a="hybrid">Como o híbrido recarrega?</button></div>`;
 
   // avisos
   let b = "";
@@ -616,24 +633,36 @@ async function editTime(id, k){
 async function fill(){
   const Fu = fuelState(), L = lastEvent();
   const here = L && L.kind === "arr" ? T().stops[L.i].name : (nextStop() && nextStop().here ? nextStop().here.name : `km ${Math.round(position().km)} do ${T().name}`);
-  const { i, dlg } = await dialog("⛽ Abastecemos", `Registrar tanque cheio em ${here}`,
-    `<label>Litros (opcional)<input type="number" inputmode="decimal" id="dlgL" placeholder="ex.: 45"></label>
-     <label>Valor pago em R$ (opcional)<input type="number" inputmode="decimal" id="dlgV" placeholder="ex.: 310"></label>`,
+  const { i, dlg } = await dialog("⛽ Abastecer ou carregar", `Em ${here}`,
+    `<label class="chk"><input data-nofocus type="checkbox" id="dlgFull" checked>⛽ Enchemos o tanque</label>
+     <label class="chk"><input data-nofocus type="checkbox" id="dlgPlug">🔌 Carregamos a bateria na tomada</label>
+     <label>Litros (opcional, calcula a média)<input data-nofocus step="any" type="number" inputmode="decimal" id="dlgL" placeholder="ex.: 45"></label>
+     <label>Valor pago em R$ (opcional)<input data-nofocus step="any" type="number" inputmode="decimal" id="dlgV" placeholder="ex.: 310"></label>`,
     [{ label:"Cancelar" }, { label:"Salvar", cls:"save" }]);
   if (i !== 1) return;
   const l = parseFloat(dlg.querySelector("#dlgL").value) || null, v = parseFloat(dlg.querySelector("#dlgV").value) || null;
-  S.fuel.fills.push({ km: Fu.now, place: here, at: new Date().toISOString(), l, v });
-  S.log.push(`${clock(nowM())} · ⛽ abastecemos em ${here}${l ? ` · ${l} L` : ""}${v ? ` · R$ ${v.toFixed(2).replace(".", ",")}` : ""}`);
-  save(); render(); toast("Abastecimento registrado");
+  const full = dlg.querySelector("#dlgFull").checked, plug = dlg.querySelector("#dlgPlug").checked;
+  if (!full && !plug && !l){ toast("Nada registrado: marque tanque, tomada ou informe os litros"); return; }
+  S.fuel.fills.push({ km: Fu.now, place: here, at: new Date().toISOString(), l, v, full, plug });
+  S.log.push(`${clock(nowM())} · ${full || l ? "⛽ abastecemos" : "🔌 carregamos a bateria"}${(full || l) && plug ? " e carregamos a bateria" : ""} em ${here}${l ? ` · ${l} L` : ""}${v ? ` · R$ ${v.toFixed(2).replace(".", ",")}` : ""}`);
+  save(); render(); toast("Registrado");
 }
 
 async function setRange(){
-  const { i, dlg } = await dialog("Autonomia do tanque cheio", "Multiplique os litros do tanque pelo consumo na estrada com o carro carregado. Use um valor com folga.",
-    `<label>km com tanque cheio<input type="number" inputmode="numeric" id="dlgR" value="${S.fuel.range}"></label>`,
+  const f = S.fuel;
+  const { i, dlg } = await dialog("Autonomia do carro", "O app já desconta 10% do tanque como folga.",
+    `<label>Tanque (litros)<input data-nofocus type="number" inputmode="decimal" step="any" min="10" max="200" required id="dlgT" value="${f.tank}"></label>
+     <label>Consumo na estrada, carro carregado (km/l)<input data-nofocus type="number" inputmode="decimal" step="any" min="3" max="40" required id="dlgK" value="${f.kml}"></label>
+     <label>Km extras com a bateria carregada na tomada<input data-nofocus type="number" inputmode="numeric" step="any" min="0" max="400" required id="dlgE" value="${f.ev}"></label>`,
     [{ label:"Cancelar" }, { label:"Salvar", cls:"save" }]);
   if (i !== 1) return;
-  const r = parseInt(dlg.querySelector("#dlgR").value); if (r > 100 && r < 2000){ S.fuel.range = r; save(); render(); }
+  const g = q => parseFloat(dlg.querySelector(q).value);
+  S.fuel = { ...carOf({ tank:g("#dlgT"), kml:g("#dlgK"), ev:g("#dlgE") }), fills:f.fills }; save(); render();
 }
+const hybridHelp = () => dialog("Como o híbrido recarrega?", "Vale para híbrido plug-in, o de tomada.",
+  `<p>🔌 <b>Tomada:</b> é a única forma de encher a bateria de verdade. Saia com 100%.</p>
+   <p>🚙 <b>Andando:</b> o carro recupera um pouco nas freadas e descidas, e o motor a gasolina mantém uma reserva. Isso não aumenta os km do tanque: essa energia vem da gasolina.</p>
+   <p>⛽ <b>Bateria baixa:</b> a viagem segue normal, só na gasolina. Por isso o app planeja as paradas pelo tanque.</p>`, [{ label:"Entendi", cls:"save" }]);
 
 // ---------- editar roteiro ----------
 let editing = false;
@@ -839,12 +868,13 @@ $("edit").onclick = () => { editing = !editing; render(); };
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-a]"); if (!b) return;
   const { a, id, k } = b.dataset;
-  if (viewer() && !["day", "receive", "leave"].includes(a)) return;
+  if (viewer() && !["day", "receive", "leave", "hybrid"].includes(a)) return;
   if (a === "arr" || a === "dep" || a === "skip") mark(id, a);
   else if (a === "unskip"){ delete E()[id+":skip"]; save(); render(); }
   else if (a === "edit") editTime(id, k);
   else if (a === "fill") fill();
   else if (a === "range") setRange();
+  else if (a === "hybrid") hybridHelp();
   else if (a === "day"){ S.day = Number(id); save(); render(); scrollTo(0,0); }
   else if (a === "dayinfo") dayInfo();
   else if (a === "addday") addDay();
@@ -923,7 +953,7 @@ function statusText(){
     if (F.N && !F.N.here) out.push(`Próxima: ${F.N.st.name} ~${clock(F.etaNext)} (faltam ~${Math.round(F.N.st.km - F.pos.km)} km)`);
     out.push(`Chegada em ${day.dest}: ~${clock(plan(last,"arr") + F.delay)} (${delayTag(F.delay)[0]})`);
     const P = progress(); out.push(`Rodados ${Math.round(P.km)} de ${Math.round(P.total)} km (${P.pct}%)`);
-    out.push(`⛽ ~${Math.round(Fu.left)} km de autonomia`);
+    out.push(`⛽ ~${Math.round(Fu.left)} km de autonomia${Fu.bat >= 1 ? " (com a bateria)" : ""}`);
   }
   if (S.gps && S.gps.day === S.day && Date.now() - S.gps.t < 30*60000) out.push(`📍 https://maps.google.com/?q=${S.gps.lat.toFixed(5)},${S.gps.lon.toFixed(5)}`);
   if (S.live) out.push(`📡 Ao vivo: ${liveUrl(false)}`);
@@ -971,7 +1001,7 @@ function cleanState(o){
   return { trip:c.trip, start:c.start, ev,
     log: (Array.isArray(o.log) ? o.log : []).filter(x => typeof x === "string").slice(-400).map(x => x.slice(0, 200)),
     pause: iso(o.pause), pauseAcc: n(o.pauseAcc),
-    fuel: { range: f.range > 100 && f.range < 2000 ? f.range : 600, fills: (Array.isArray(f.fills) ? f.fills : []).slice(-100).map(x => ({ km:n(x.km), place:String(x.place || "").slice(0, 80), at:iso(x.at), l:orNull(x.l), v:orNull(x.v) })) },
+    fuel: { ...carOf(f), fills: (Array.isArray(f.fills) ? f.fills : []).slice(-100).map(x => ({ km:n(x.km), place:String(x.place || "").slice(0, 80), at:iso(x.at), l:orNull(x.l), v:orNull(x.v), full: x.full !== false, plug: x.plug === true })) },
     gps: g && Number.isFinite(g.lat) && Number.isFinite(g.lon) ? { lat:g.lat, lon:g.lon, acc:n(g.acc), spd:orNull(g.spd), t:n(g.t), day:n(g.day) } : null };
 }
 const snapshot = () => cleanState({ ...S, trip:trip() });
@@ -987,7 +1017,7 @@ function merge(base, loc, rem){
     new Set([...Object.keys(l), ...Object.keys(r)]).forEach(k => { const v = pick(b[k], l[k], r[k]); if (v) e[k] = v; });
   });
   return cleanState({ trip:t, start, ev, log:list(base.log, loc.log, rem.log), pause:pick(base.pause, loc.pause, rem.pause), pauseAcc:pick(base.pauseAcc, loc.pauseAcc, rem.pauseAcc),
-    fuel:{ range:pick(base.fuel.range, loc.fuel.range, rem.fuel.range), fills:list(base.fuel.fills, loc.fuel.fills, rem.fuel.fills) },
+    fuel:{ tank:pick(base.fuel.tank, loc.fuel.tank, rem.fuel.tank), kml:pick(base.fuel.kml, loc.fuel.kml, rem.fuel.kml), ev:pick(base.fuel.ev, loc.fuel.ev, rem.fuel.ev), fills:list(base.fuel.fills, loc.fuel.fills, rem.fuel.fills) },
     gps: (loc.gps ? loc.gps.t : 0) > (rem.gps ? rem.gps.t : 0) ? loc.gps : rem.gps });
 }
 function applyState(m){
