@@ -43,7 +43,8 @@ button{cursor:pointer}
 .delay.late{color:#d9480f}.delay.early{color:#1c7ed6}.delay.ok{color:#2b8a3e}
 .gpsline{font-size:13px;opacity:.85;margin-top:8px}
 .startrow{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px}
-.startrow input{font-size:16px;border:0;border-radius:8px;padding:5px 8px;background:rgba(255,255,255,.9);color:#15282b}
+.startrow label{font-size:13px}
+.startrow input{display:block;margin-top:2px;min-height:44px;font-size:16px;border:0;border-radius:8px;padding:5px 8px;background:rgba(255,255,255,.9);color:#15282b}
 
 main{max-width:620px;margin:0 auto;padding:14px 12px}
 .banner{border-radius:14px;padding:12px 14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;font-weight:600;background:var(--sun);color:#2a1300}
@@ -184,6 +185,12 @@ dialog label.chk input{width:22px;height:22px;margin:0;flex:none}
 .drow button{flex:1;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--sand);color:var(--ink);font-weight:700}
 .drow .save{background:var(--sea);border-color:var(--sea);color:#fff}
 .drow .del{color:var(--late)}
+
+.none .days,.none #now,.none #flight,.none #fuel,.none #live,.none .tools,.none #editbar,.none #tl,.none .log,.none .foot,.none .dock,.none #banner{display:none}
+.hello{display:none;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 16px}
+.none .hello{display:block}
+.hello b{font-size:20px}
+.hello p{margin:4px 0 14px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -195,6 +202,8 @@ dialog label.chk input{width:22px;height:22px;margin:0;flex:none}
 </section>
 
 <main>
+  <section class="hello"><b>Nenhuma viagem aberta</b><p>Abra pelo link que a família mandou ou cole o link aqui.</p>
+    <div class="btns"><button class="go" data-a="receive">📥 Colar link</button><button data-a="blank">Montar do zero</button></div></section>
   <div id="banner"></div>
   <section class="live-card" id="live" aria-label="Acompanhamento ao vivo"></section>
   <section class="flight" id="flight" aria-label="Acompanhamento da viagem"></section>
@@ -232,28 +241,14 @@ dialog label.chk input{width:22px;height:22px;margin:0;flex:none}
 // opt = parada opcional (passagem): só para se precisar
 // fuel = posto planejado para abastecer
 const AVG = 70;           // km/h média realista com o carro andando
-// Roteiro de EXEMPLO (este arquivo é público: não coloque dados pessoais aqui).
-// O roteiro de verdade chega pelo link "Enviar roteiro" e fica só no celular.
-const TITLE = "Roteiro de exemplo · Rio → São Paulo";
-const TRIP = {
-  1: { start:"08:00", dest:"São Paulo", stops:[
-    { id:"ex-rio", name:"Rio de Janeiro", q:"Rio de Janeiro - RJ", note:"Saída com tanque cheio.", km:0, dep:0, lat:-22.9068, lon:-43.1729 },
-    { id:"ex-resende", name:"Resende", q:"Resende - RJ", note:"Café, 20 min.", km:165, arr:140, dep:160, lat:-22.4705, lon:-44.4509 },
-    { id:"ex-aparecida", name:"Aparecida", q:"Aparecida - SP", note:"Opcional: só se alguém precisar.", km:265, arr:245, dep:245, opt:true, lat:-22.8470, lon:-45.2340 },
-    { id:"ex-taubate", name:"Taubaté", q:"Taubaté - SP", note:"Almoço e abastecer, 45 min.", km:310, arr:285, dep:330, fuel:true, food:{ name:"Restaurante de exemplo", tel:"", q:"restaurante, Taubaté - SP", open:"11:00", close:"15:00", alt:"" }, lat:-23.0264, lon:-45.5553 },
-    { id:"ex-sp", name:"São Paulo", q:"São Paulo - SP", note:"Chegada!", km:440, arr:450, lat:-23.5505, lon:-46.6333 }
-  ]}
-};
-// Formato editável: cada parada guarda o trecho até ela (leg km, drive min) e o tempo parado (stay min).
-const original = () => ({ title:TITLE, days:Object.keys(TRIP).map(d => ({ dest:TRIP[d].dest, stops:TRIP[d].stops.map((st, i, all) => {
-  const p = all[i-1], { km, arr, dep, ...rest } = st;
-  return { ...rest, leg: p ? km - p.km : 0, drive: p ? arr - (p.dep !== undefined ? p.dep : p.arr) : 0, stay: p && dep !== undefined ? dep - arr : 0 };
-}) })) });
-const ORIGINAL = original();
+// Roteiro vazio, usado só até chegar o link ou alguém montar um (este arquivo é público: sem dados pessoais aqui).
+// Cada parada guarda o trecho até ela (leg km, drive min) e o tempo parado (stay min).
+const ORIGINAL = { title:"Minha viagem", days:[{ dest:"Destino", stops:[
+  { id:"ini", name:"Saída", q:"", note:"", leg:0, drive:0, stay:0, lat:null, lon:null }, { id:"fim", name:"Destino", q:"", note:"", leg:0, drive:0, stay:0, lat:null, lon:null } ] }] };
 
 // ---------- estado salvo no celular ----------
 const KEY = "viagem-prado-v3";
-const fresh = () => ({ day:1, start:{1:TRIP[1].start}, ev:{1:{}}, log:[], pause:null, pauseAcc:0, gps:null, gpsOn:false, trip:null, base:null, live:null, fuel:{ tank:70, kml:9.5, ev:50, fills:[] } });
+const fresh = () => ({ day:1, start:{1:"08:00"}, date:"", ev:{1:{}}, log:[], pause:null, pauseAcc:0, gps:null, gpsOn:false, trip:null, base:null, live:null, fuel:{ tank:70, kml:9.5, ev:50, fills:[] } });
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || JSON.parse(localStorage.getItem("viagem-prado-v2")) || fresh(); } catch(e){ S = fresh(); }
 S = Object.assign(fresh(), S);
@@ -305,6 +300,10 @@ function T(d = S.day){
 const E = (d = S.day) => S.ev[d] || (S.ev[d] = {});
 const kmBefore = d => { let k = 0; for (let j = 1; j < d; j++) k += T(j).stops.slice(-1)[0].km; return k; };
 const hasPos = st => Number.isFinite(st.lat) && Number.isFinite(st.lon);
+const isDate = v => /^20\d\d-\d\d-\d\d$/.test(v) && !isNaN(Date.parse(v)) ? v : "";
+// data de cada dia: a da saída e os dias seguintes
+const dayTxt = (v, d = 1) => { const x = new Date(v + "T12:00:00"); x.setDate(x.getDate() + d - 1);
+  return x.toLocaleDateString("pt-BR", { weekday:"short" }).replace(".", "") + ", " + pad(x.getDate()) + "/" + pad(x.getMonth() + 1) + (x.getFullYear() !== new Date().getFullYear() ? "/" + x.getFullYear() : ""); };
 // diferença de horário sem se perder na virada da meia-noite
 const wrap = m => ((m + 720) % 1440 + 1440) % 1440 - 720;
 const plan = (st, k, d = S.day) => toM(S.start[d]) + st[k];
@@ -456,6 +455,7 @@ function flight(){
 function render(){
   const day = T(), stops = day.stops, last = stops[stops.length-1];
   document.body.classList.toggle("viewer", viewer());
+  document.body.classList.toggle("none", !S.base && !S.trip && !S.live);
   $("title").textContent = trip().title;
   $("live").innerHTML = liveCard();
   $("foot").textContent = S.live ? "Os dados ao vivo vão criptografados; só abre quem tem o link." : "O roteiro editado e os registros ficam salvos só neste celular.";
@@ -471,11 +471,11 @@ function render(){
       <div class="stat"><b>${last.km}</b><span>km rodados</span></div><div class="stat"><b>${S.log.filter(l => l.includes("parada extra de")).length}</b><span>paradas extras</span></div></div>
       <span class="delay ${fc}">${fd}</span>`;
   } else if (!F.L){
-    h = `<div class="kicker">Saída planejada</div><div class="next">${clock(toM(S.start[S.day]))} · ${esc(stops[0].name)}</div>
+    h = `<div class="kicker">Saída planejada${S.date ? " · " + dayTxt(S.date, S.day) : ""}</div><div class="next">${clock(toM(S.start[S.day]))} · ${esc(stops[0].name)}</div>
       <div class="stats"><div class="stat"><b>${last.km}</b><span>km no dia</span></div>
       <div class="stat"><b>${stops.filter(s => s.arr !== undefined && !s.opt).length - 1}</b><span>paradas</span></div>
       <div class="stat"><b>${clock(plan(last,"arr"))}</b><span>chegada em ${esc(day.dest)}</span></div></div>
-      <label class="startrow only-crew">Hora de saída <input type="time" id="start" value="${S.start[S.day]}"></label>`;
+      <div class="startrow only-crew">${S.day === 1 ? `<label>Data da saída<input type="date" id="date" min="2020-01-01" max="2099-12-31" value="${S.date}"></label>` : ""}<label>Hora da saída<input type="time" id="start" value="${S.start[S.day]}"></label></div>`;
   } else {
     const N = F.N, here = N && N.here;
     const remain = N ? Math.max(0, Math.round(N.st.km - F.pos.km)) : 0;
@@ -494,6 +494,8 @@ function render(){
   }
   $("now").innerHTML = h;
   const si = $("start"); if (si) si.onchange = e => { if (e.target.value){ S.start[S.day] = e.target.value; save(); render(); } };
+  // no computador a data chega aos pedaços enquanto a pessoa digita: só redesenha depois
+  const di = $("date"); if (di){ di.onchange = e => { if (!e.target.value || isDate(e.target.value)){ S.date = e.target.value; save(); } }; di.onblur = () => setTimeout(refresh, 0); }
 
   $("flight").innerHTML = flight();
 
@@ -513,7 +515,6 @@ function render(){
 
   // avisos
   let b = "";
-  if (!S.base && !S.trip && !S.live) b += `<div class="banner">Este é um roteiro de exemplo. Recebeu o link da família?<button data-a="receive">Colar link</button></div>`;
   if (warn) b += `<div class="banner fuelwarn">⛽ Combustível pode não chegar até ${esc(Fu.nextFuel.st.name)}. Abasteça no próximo posto.</div>`;
   if (F.N && !F.N.here && S.gps && S.gps.day === S.day && Date.now() - S.gps.t < 5*60000){
     const cand = T().stops.filter(st => st.arr !== undefined && !E()[st.id+":arr"] && !E()[st.id+":skip"]);
@@ -921,6 +922,7 @@ document.addEventListener("click", e => {
   else if (a === "endlive") endLive();
   else if (a === "leave") leaveLive();
   else if (a === "receive") receive();
+  else if (a === "blank"){ days(); editing = true; save(); render(); toast("Toque em Editar para pôr a saída e o destino"); }
   else if (a === "delday") delDay();
   else if (a === "restore") restore();
   else if (a === "addstop") stopForm(Number(id), true);
@@ -964,7 +966,7 @@ $("gps").onclick = () => {
   gpsStart(); toast("Ligando o GPS…");
 };
 // atualização automática: não mexe na tela enquanto alguém escolhe a hora de saída
-const refresh = () => { if (!document.activeElement || document.activeElement.id !== "start") render(); };
+const refresh = () => { if (!document.activeElement || !["start", "date"].includes(document.activeElement.id)) render(); };
 
 // ---------- tela sempre ligada ----------
 let lock = null;
@@ -982,7 +984,7 @@ function statusText(){
   const day = T(), last = day.stops[day.stops.length-1], F = forecast(), Fu = fuelState();
   const out = [`🚙 Viagem Prado · ${day.name} · ${clock(nowM())}`];
   if (E()[last.id+":arr"]) out.push(`Chegamos em ${day.dest}! 🎉`);
-  else if (!F.L) out.push(`Saída prevista ${clock(toM(S.start[S.day]))} · chegada em ${day.dest} ~${clock(plan(last,"arr"))}`);
+  else if (!F.L) out.push(`Saída prevista ${S.date ? dayTxt(S.date, S.day) + " às " : ""}${clock(toM(S.start[S.day]))} · chegada em ${day.dest} ~${clock(plan(last,"arr"))}`);
   else {
     if (S.log.length) out.push("Último: " + S.log[S.log.length-1]);
     if (S.pause) out.push("⏸ Parados agora");
@@ -1008,7 +1010,7 @@ $("share").onclick = async () => {
 const SYNC = "https://viagem-prado-sync.gesrisktrader.workers.dev";
 // Formato dos dados: ao criar um campo novo no roteiro, aumente aqui e em MINV no servidor.
 // Assim um celular com o app antigo não regrava a viagem sem o campo novo.
-const FORMAT = 9;
+const FORMAT = 10;
 const J = JSON.stringify;
 let lastOk = 0, syncing = false, again = false, soonT = 0;
 const rnd = () => b64(crypto.getRandomValues(new Uint8Array(16)));
@@ -1038,7 +1040,7 @@ function cleanState(o){
   c.trip.days.forEach((_, i) => { const src = (o.ev && o.ev[i+1]) || {}, e = ev[i+1] = {};
     Object.keys(src).filter(k => /^[\w-]{1,40}:(arr|dep|skip)$/.test(k)).sort().forEach(k => { const at = iso(src[k]); if (at) e[k] = at; }); });
   const f = o.fuel || {}, g = o.gps;
-  return { trip:c.trip, start:c.start, ev,
+  return { trip:c.trip, start:c.start, date:isDate(o.date), ev,
     log: (Array.isArray(o.log) ? o.log : []).filter(x => typeof x === "string").slice(-400).map(x => x.slice(0, 200)),
     pause: iso(o.pause), pauseAcc: n(o.pauseAcc),
     fuel: { ...carOf(f), fills: (Array.isArray(f.fills) ? f.fills : []).slice(-100).map(x => ({ km:n(x.km), place:String(x.place || "").slice(0, 80), at:iso(x.at), l:orNull(x.l), v:orNull(x.v), full: x.full !== false, plug: x.plug === true })) },
@@ -1056,13 +1058,13 @@ function merge(base, loc, rem){
     const b = base.ev[d] || {}, l = loc.ev[d] || {}, r = rem.ev[d] || {}, e = ev[d] = {};
     new Set([...Object.keys(l), ...Object.keys(r)]).forEach(k => { const v = pick(b[k], l[k], r[k]); if (v) e[k] = v; });
   });
-  return cleanState({ trip:t, start, ev, log:list(base.log, loc.log, rem.log), pause:pick(base.pause, loc.pause, rem.pause), pauseAcc:pick(base.pauseAcc, loc.pauseAcc, rem.pauseAcc),
+  return cleanState({ trip:t, start, date:pick(base.date, loc.date, rem.date), ev, log:list(base.log, loc.log, rem.log), pause:pick(base.pause, loc.pause, rem.pause), pauseAcc:pick(base.pauseAcc, loc.pauseAcc, rem.pauseAcc),
     fuel:{ tank:pick(base.fuel.tank, loc.fuel.tank, rem.fuel.tank), kml:pick(base.fuel.kml, loc.fuel.kml, rem.fuel.kml), ev:pick(base.fuel.ev, loc.fuel.ev, rem.fuel.ev), fills:list(base.fuel.fills, loc.fuel.fills, rem.fuel.fills) },
     gps: (loc.gps ? loc.gps.t : 0) > (rem.gps ? rem.gps.t : 0) ? loc.gps : rem.gps });
 }
 function applyState(m){
   if (J(m.trip) !== J(snapshot().trip)){ if (viewer() || !S.base){ S.base = m.trip; S.trip = null; } else S.trip = m.trip; }
-  ["start", "ev", "log", "pause", "pauseAcc", "fuel", "gps"].forEach(k => S[k] = m[k]);
+  ["start", "date", "ev", "log", "pause", "pauseAcc", "fuel", "gps"].forEach(k => S[k] = m[k]);
   if (S.day > nDays()) S.day = 1;
   const d = liveDay(); if (d !== S.live.day){ S.live.day = d; S.day = d; } // a tela acompanha quando o dia muda
 }
@@ -1149,6 +1151,8 @@ async function endLive(){
 }
 function leaveLive(){ S = fresh(); save(false); render(); toast("Você saiu do acompanhamento"); }
 
+// cópia de comparação salva pela versão anterior ainda não tinha a data
+if (S.live && S.live.shadow) S.live.shadow = cleanState(S.live.shadow);
 setInterval(refresh, 30000);
 render();
 if (S.gpsOn && !viewer() && navigator.geolocation) gpsStart(); // religa o GPS se estava ligado
