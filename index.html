@@ -1006,6 +1006,9 @@ $("share").onclick = async () => {
 // O estado sai daqui criptografado (AES-GCM). A chave vai só no link, depois do #, e nunca chega ao servidor.
 // Link de acompanhar: #v=sala.chave   ·   Link de quem está no carro: #e=sala.chave.código de edição
 const SYNC = "https://viagem-prado-sync.gesrisktrader.workers.dev";
+// Formato dos dados: ao criar um campo novo no roteiro, aumente aqui e em MINV no servidor.
+// Assim um celular com o app antigo não regrava a viagem sem o campo novo.
+const FORMAT = 9;
 const J = JSON.stringify;
 let lastOk = 0, syncing = false, again = false, soonT = 0;
 const rnd = () => b64(crypto.getRandomValues(new Uint8Array(16)));
@@ -1080,9 +1083,10 @@ async function syncNow(){
       lastOk = Date.now();
       const mine = snapshot();
       if (!live.tok || J(mine) === J(live.shadow)) break;
-      const r = await api("PUT", live, "", { rev:live.rev, data:await seal(live.key, mine) });
+      const r = await api("PUT", live, "", { v:FORMAT, rev:live.rev, data:await seal(live.key, mine) });
       if (S.live !== live) return;
       if (r.status === 200){ live.rev = r.body.rev; live.at = r.body.at; live.shadow = mine; break; }
+      if (r.status === 426){ updateApp(); throw 0; } // app antigo: atualiza e envia depois
       if (r.status !== 409) throw 0; // 409: outro celular gravou antes, então busca e junta de novo
     }
   } catch(e){ /* sem internet: fica guardado e tenta de novo sozinho */ }
@@ -1114,7 +1118,7 @@ async function goLive(){
   if (i !== 1) return;
   const live = { id:rnd(), key:rnd(), tok:rnd(), rev:0, at:0, shadow:null, day:S.day }, mine = snapshot();
   try {
-    const r = await api("PUT", live, "", { rev:0, data:await seal(live.key, mine) }); if (r.status !== 200) throw 0;
+    const r = await api("PUT", live, "", { v:FORMAT, rev:0, data:await seal(live.key, mine) }); if (r.status !== 200) throw 0;
     live.rev = r.body.rev; live.at = r.body.at; live.shadow = mine; lastOk = Date.now();
   } catch(e){ toast("Não consegui ligar o ao vivo. Confira a internet e tente de novo."); return; }
   S.live = live; save(); render(); toast("Ao vivo! Agora mande o link para acompanhar");
@@ -1152,6 +1156,10 @@ syncSoon();
 
 // ---------- funciona sem internet ----------
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+// procura versão nova também com o app aberto há horas (o sw.js recarrega a tela quando acha)
+function updateApp(){ if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {}); }
+setInterval(updateApp, 10 * 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) updateApp(); });
 }
 </script>
 </body>
