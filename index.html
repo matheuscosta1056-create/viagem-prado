@@ -71,7 +71,7 @@ main{max-width:620px;margin:0 auto;padding:14px 12px}
 .board .row{display:grid;grid-template-columns:minmax(0,1fr) 62px 62px 56px;gap:6px;align-items:center;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.1);font-size:15px;font-variant-numeric:tabular-nums}
 .board .row>*:not(:first-child){text-align:right}
 .board .head{font-size:12px;opacity:.75;padding:8px 0 4px;border:0}
-.board .row b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board .row b{line-height:1.2;overflow-wrap:anywhere}
 .board .row small{display:block;font-size:12px;font-weight:400;opacity:.75}
 .board .n{color:#ffc48f}
 .board .n b{font-size:17px}
@@ -141,6 +141,18 @@ main{max-width:620px;margin:0 auto;padding:14px 12px}
 .btns button:disabled{opacity:.35}
 .btns .del{color:var(--late)}
 .addhere{display:block;width:100%;min-height:44px;margin:-4px 0 12px;border:2px dashed var(--sun);border-radius:12px;background:transparent;color:var(--ink);font-weight:600;font-size:15px}
+
+/* almoço */
+.tag.m{background:#ffe08a;color:#4a3200}
+.st.meal .card{border:2px solid #f2b21b}
+.meal-box{background:#ffe08a;color:#3d2a00;border-radius:12px;padding:12px;margin:0 0 10px}
+.meal-box b{display:block;font-size:18px;line-height:1.2}
+.meal-box span{display:block;font-size:14px;margin-top:3px}
+.meal-box .btns{margin-top:10px}
+.meal-box .btns a{background:#3d2a00;border-color:#3d2a00;color:#fff}
+.banner.meal{background:#ffe08a;color:#3d2a00}
+.banner a{margin-left:auto;border-radius:10px;background:#3d2a00;color:#fff;padding:10px 12px;font-weight:700;text-decoration:none;white-space:nowrap}
+.track>u.m{background:#ffd34d;border-color:#ffd34d}
 
 /* barra de baixo */
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:9;background:var(--card);border-top:1px solid var(--line);padding:10px 10px calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -228,7 +240,7 @@ const TRIP = {
     { id:"ex-rio", name:"Rio de Janeiro", q:"Rio de Janeiro - RJ", note:"Saída com tanque cheio.", km:0, dep:0, lat:-22.9068, lon:-43.1729 },
     { id:"ex-resende", name:"Resende", q:"Resende - RJ", note:"Café, 20 min.", km:165, arr:140, dep:160, lat:-22.4705, lon:-44.4509 },
     { id:"ex-aparecida", name:"Aparecida", q:"Aparecida - SP", note:"Opcional: só se alguém precisar.", km:265, arr:245, dep:245, opt:true, lat:-22.8470, lon:-45.2340 },
-    { id:"ex-taubate", name:"Taubaté", q:"Taubaté - SP", note:"Almoço e abastecer, 45 min.", km:310, arr:285, dep:330, fuel:true, lat:-23.0264, lon:-45.5553 },
+    { id:"ex-taubate", name:"Taubaté", q:"Taubaté - SP", note:"Almoço e abastecer, 45 min.", km:310, arr:285, dep:330, fuel:true, food:{ name:"Restaurante de exemplo", tel:"", q:"restaurante, Taubaté - SP", open:"11:00", close:"15:00", alt:"" }, lat:-23.0264, lon:-45.5553 },
     { id:"ex-sp", name:"São Paulo", q:"São Paulo - SP", note:"Chegada!", km:440, arr:450, lat:-23.5505, lon:-46.6333 }
   ]}
 };
@@ -390,12 +402,22 @@ function fuelState(){
   const left = gas + bat;
   // próximo posto planejado adiante
   const ahead = [];
-  trip().days.forEach((_, i) => { const d = i + 1; if (d < fuelDay()) return; const base = kmBefore(d); T(d).stops.forEach(st => {
+  trip().days.forEach((_, i) => { const d = i + 1; if (d < fuelDay()) return; const base = kmBefore(d), L = lastEvent(d); T(d).stops.forEach((st, j) => {
     const gone = E(d)[st.id+":dep"] || E(d)[st.id+":skip"] || (st.dep === undefined && E(d)[st.id+":arr"]);
-    if (st.fuel && !gone) ahead.push({ st, k: base + st.km });
+    if (st.fuel && !gone && !(L && j < L.i)) ahead.push({ st, k: base + st.km });
   }); });
   const nextFuel = ahead[0] || null;
   return { left, gas, bat, avg, range, now, lastFill, nextFuel, need: nextFuel ? Math.max(0, nextFuel.k - now) : 0 };
+}
+
+// ---------- almoço ----------
+const telHref = t => { const d = String(t).replace(/\D/g, ""); return "tel:" + (d.length === 10 || d.length === 11 ? "+55" + d : d); };
+// chega perto da hora de fechar (menos de 30 min) ou depois dela
+const closesSoon = (f, eta) => !!f.close && wrap(eta - toM(f.close)) > -30;
+function mealBox(st){
+  const f = st.food, h = f.open && f.close ? `Aberto das ${clock(toM(f.open))} às ${clock(toM(f.close))}` : f.close ? `Fecha às ${clock(toM(f.close))}` : "";
+  return `<div class="meal-box"><b>🍽️ ${esc(f.name || "Almoço")}</b>${h ? `<span>${h}</span>` : ""}${f.alt ? `<span>Plano B: ${esc(f.alt)}</span>` : ""}
+    ${viewer() ? "" : `<div class="btns">${f.q ? `<a href="${mapsTo(f.q)}" target="_blank" rel="noopener">🧭 Ir ao restaurante</a>` : ""}${f.tel ? `<a href="${telHref(f.tel)}">📞 Ligar</a>` : ""}</div>`}</div>`;
 }
 
 // ---------- painel estilo voo ----------
@@ -415,18 +437,18 @@ function flight(){
   const P = progress(), { F, first, last, arrived } = P, end = P.ahead[P.ahead.length-1];
   const out = E()[first.id+":dep"], gps = S.gps && S.gps.day === S.day && Date.now() - S.gps.t < 2*60000 && S.gps.spd != null;
   const started = !!F.L, all = trip().days.reduce((k, _, i) => k + T(i+1).stops.slice(-1)[0].km, 0);
-  const shown = P.ahead.slice(0, 3); if (P.ahead.length > 3) shown.push(end);
+  const shown = P.ahead.slice(0, 3); if (P.ahead.length > 3){ const m = P.ahead.slice(3, -1).find(a => a.st.food); if (m) shown.push(m); shown.push(end); }
   return `<div class="ends">
       <div><span>${esc(first.name)}</span><b>${clock(out ? minOf(out) : plan(first,"dep"))}</b><small>${out ? "saiu" : "saída prevista"}</small></div>
       <div class="pct">${P.pct}%</div>
       <div><span>${esc(last.name)}</span><b>${clock(arrived ? minOf(arrived) : end.eta)}</b><small>${arrived ? "chegou" : "chegada prevista"}</small></div></div>
-    <div class="track"><i style="width:${P.pct}%"></i>${P.stops.map(st => `<u class="${st.opt ? "o" : ""} ${st.km <= P.km && (started || arrived) ? "p" : ""}" style="left:${st.km / (P.total || 1) * 100}%"></u>`).join("")}<em style="left:${P.pct}%">🚙</em></div>
+    <div class="track"><i style="width:${P.pct}%"></i>${P.stops.map(st => `<u class="${st.opt ? "o" : ""} ${st.food ? "m" : ""} ${st.km <= P.km && (started || arrived) ? "p" : ""}" style="left:${st.km / (P.total || 1) * 100}%"></u>`).join("")}<em style="left:${P.pct}%">🚙</em></div>
     <div class="fnums"><div><b>${Math.round(P.km)}</b><span>km rodados</span></div>
       <div><b>${Math.max(0, Math.round(P.total - P.km))}</b><span>km restantes</span></div>
       <div><b>${arrived ? "—" : dur(end.left)}</b><span>${started ? "para chegar" : "de viagem"}</span></div>
       <div><b>${gps ? Math.round(S.gps.spd) : "~" + AVG}</b><span>${gps ? "km/h agora" : "km/h média"}</span></div></div>
     ${shown.length ? `<div class="board"><div class="row head"><span>Próximas cidades</span><span>Distância</span><span>${started ? "Faltam" : "Tempo"}</span><span>Chega</span></div>
-      ${shown.map((a, i) => `<div class="row ${i ? "" : "n"}"><b>${esc(a.st.name)}<small>${a.st === P.last ? "destino" : a.st.opt ? "passagem" : `parada de ${dur(a.st.dep - a.st.arr)}`}${a.st.fuel ? " · ⛽" : ""}</small></b><span>${a.km} km</span><span>${dur(a.left)}</span><span>${clock(a.eta)}</span></div>`).join("")}</div>` : ""}
+      ${shown.map((a, i) => `<div class="row ${i ? "" : "n"}"><b>${esc(a.st.name)}<small>${a.st === P.last ? "destino" : a.st.opt ? "passagem" : a.st.food ? `🍽️ almoço de ${dur(a.st.dep - a.st.arr)}` : `parada de ${dur(a.st.dep - a.st.arr)}`}${a.st.fuel ? " · ⛽" : ""}</small></b><span>${a.km} km</span><span>${dur(a.left)}</span><span>${clock(a.eta)}</span></div>`).join("")}</div>` : ""}
     ${nDays() > 1 ? `<p class="all">Viagem toda: ${Math.round(kmBefore(S.day) + P.km)} de ${Math.round(all)} km · dia ${S.day} de ${nDays()}</p>` : ""}`;
 }
 
@@ -505,6 +527,9 @@ function render(){
     if (at && fresh && hasPos(at) && (F.L || S.gps.spd > 20) && dist(S.gps.lat,S.gps.lon,at.lat,at.lon) > (at.r || 4) + 1)
       b += `<div class="banner">🚙 Já saíram de ${esc(at.name)}?<button data-a="dep" data-id="${at.id}">Marcar saída</button></div>`;
   }
+  const lunch = F.L && F.pos.moving ? progress().ahead.find(a => a.st.food && !a.st.opt) : null;
+  if (lunch && closesSoon(lunch.st.food, lunch.eta)) b += `<div class="banner meal">🍽️ Chegada prevista às ${clock(lunch.eta)}, e ${esc(lunch.st.food.name || "o restaurante")} fecha às ${clock(toM(lunch.st.food.close))}. Almocem antes ou liguem.${lunch.st.food.tel ? `<a href="${telHref(lunch.st.food.tel)}">Ligar</a>` : ""}</div>`;
+  else if (lunch && lunch.left <= 90) b += `<div class="banner meal">🍽️ Almoço em ${dur(lunch.left)}: ${esc(lunch.st.food.name || lunch.st.name)}${lunch.st.food.q ? `<a href="${mapsTo(lunch.st.food.q)}" target="_blank" rel="noopener">Ir</a>` : ""}</div>`;
   if (viewer()) b = warn ? `<div class="banner fuelwarn">⛽ Combustível pode não chegar até ${esc(Fu.nextFuel.st.name)}.</div>` : "";
   $("banner").innerHTML = b;
   $("edit").className = "only-crew" + (editing ? " on" : "");
@@ -516,7 +541,7 @@ function render(){
     ${S.trip ? `<button class="del" data-a="restore">Voltar ao original</button>` : ""}</div></div>` : "";
 
   // rota do dia no Maps (sem as opcionais)
-  const mids = stops.slice(1,-1).filter(s => !s.opt).map(s => s.q).join("|");
+  const mids = stops.slice(1,-1).filter(s => !s.opt).map(s => (s.food && s.food.q) || s.q).join("|");
   $("dayRoute").href = "https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=" + encodeURIComponent(stops[0].q)
     + "&destination=" + encodeURIComponent(last.q) + "&waypoints=" + encodeURIComponent(mids);
 
@@ -559,15 +584,15 @@ function render(){
       const showCar = (F.L || i === 0) && !arrived && F.pos.km >= st.km && F.pos.km < nx.km && !(N && N.here && N.here.id !== st.id);
       leg = `<div class="leg"><div class="fill" style="height:${f*100}%"></div>${showCar ? `<div class="car" style="top:${Math.max(6, f*100)}%">🚙</div>` : ""}</div>`;
     }
-    const tags = (st.opt ? `<span class="tag">opcional</span>` : "") + (st.fuel ? `<span class="tag f">⛽ abastecer</span>` : "") + (editing && !hasPos(st) ? `<span class="tag">sem GPS</span>` : "");
+    const tags = (st.food ? `<span class="tag m">🍽️ almoço</span>` : "") + (st.opt ? `<span class="tag">opcional</span>` : "") + (st.fuel ? `<span class="tag f">⛽ abastecer</span>` : "") + (editing && !hasPos(st) ? `<span class="tag">sem GPS</span>` : "");
     const add = editing ? `<button class="addhere" data-a="addstop" data-id="${i+1}">${isEnd ? "+ Parada no final (novo destino)" : "+ Parada aqui"}</button>` : "";
     const legTxt = !isEnd ? `<div class="legkm">↓ ${stops[i+1].km - st.km} km · ~${dur(stops[i+1].arr - (st.dep !== undefined ? st.dep : st.arr))} de estrada até ${esc(stops[i+1].name)}</div>` : "";
-    return `<div class="st ${done ? "done" : ""} ${cur ? "cur" : ""} ${isEnd ? "end" : ""} ${st.opt ? "opt" : ""}">
+    return `<div class="st ${done ? "done" : ""} ${cur ? "cur" : ""} ${isEnd ? "end" : ""} ${st.opt ? "opt" : ""} ${st.food ? "meal" : ""}">
       <div class="rail"><div class="dot"></div>${leg}</div>
       <div><div class="card">
         <h3>${esc(st.name)} ${tags}</h3>
         <div class="plan">${p.join(" · ")} · km ${st.km}</div>
-        <p class="note">${esc(st.note || "")}</p>
+        <p class="note">${esc(st.note || "")}</p>${st.food ? mealBox(st) : ""}
         <div class="btns">${btns}</div>
       </div>${legTxt}${add}</div>
     </div>`;
@@ -676,7 +701,7 @@ const parsePos = t => { const m = String(t).match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{
 
 // idx = posição da parada; isNew = incluir nessa posição
 async function stopForm(idx, isNew){
-  const list = trip().days[S.day-1].stops, st = isNew ? {} : list[idx], prev = list[idx-1], d = S.day;
+  const list = trip().days[S.day-1].stops, st = isNew ? {} : list[idx], prev = list[idx-1], d = S.day, food = st.food || {};
   const isEnd = isNew ? idx === list.length : idx === list.length - 1;
   const v = x => esc(x === undefined || x === null ? "" : x);
   const done = dialog(isNew ? "Nova parada" : "Editar parada", isNew ? `Depois de ${prev.name}` : st.name, `
@@ -690,6 +715,12 @@ async function stopForm(idx, isNew){
     ${prev && !isEnd ? `<label>Tempo parado (minutos)<input data-nofocus type="number" inputmode="numeric" min="0" step="any" id="fStay" value="${v(isNew ? 15 : st.stay || 0)}"></label>
     <label class="chk"><input data-nofocus type="checkbox" id="fOpt" ${st.opt ? "checked" : ""}>Opcional (não conta tempo parado)</label>` : ""}
     <label class="chk"><input data-nofocus type="checkbox" id="fFuel" ${st.fuel ? "checked" : ""}>⛽ Abastecer aqui</label>
+    ${prev && !isEnd ? `<label class="chk"><input data-nofocus type="checkbox" id="fMeal" ${st.food ? "checked" : ""}>🍽️ Almoço aqui</label>
+    <div id="fFood" ${st.food ? "" : "hidden"}><label>Restaurante<input data-nofocus id="fdName" maxlength="60" value="${v(food.name)}"></label>
+      <label>Telefone<input data-nofocus type="tel" id="fdTel" maxlength="20" value="${v(food.tel)}"></label>
+      <div class="two"><label>Abre<input data-nofocus type="time" id="fdOpen" value="${v(food.open)}"></label><label>Fecha<input data-nofocus type="time" id="fdClose" value="${v(food.close)}"></label></div>
+      <label>Endereço no Google Maps<input data-nofocus id="fdQ" maxlength="200" value="${v(food.q)}"></label>
+      <label>Plano B<input data-nofocus id="fdAlt" maxlength="160" value="${v(food.alt)}"></label></div>` : ""}
     <label>Observação<textarea id="fNote" rows="2" maxlength="300">${v(st.note)}</textarea></label>
     <label>Endereço para o Google Maps (opcional)<input data-nofocus id="fQ" maxlength="200" value="${v(st.q)}"></label>`,
     [{ label:"Cancelar" }, { label:"Salvar", cls:"save" }]);
@@ -719,6 +750,7 @@ async function stopForm(idx, isNew){
         b.onclick = () => { $("fRes").innerHTML = ""; setPos({ lat:+h.lat, lon:+h.lon }, "Localização definida."); }; $("fRes").append(b); });
     } catch(e){ if ($("fMsg")) msg("A busca precisa de internet. Tente de novo ou use o GPS."); }
   };
+  if ($("fMeal")) $("fMeal").onchange = () => { $("fFood").hidden = !$("fMeal").checked; };
   const { i } = await done; if (i !== 1) return;
   const pos = parsePos($("fPos").value), name = $("fName").value.trim() || "Parada";
   const n = { ...st, id: st.id || "s" + Date.now().toString(36), name, note: $("fNote").value.trim(), fuel: $("fFuel").checked,
@@ -726,6 +758,8 @@ async function stopForm(idx, isNew){
     q: $("fQ").value.trim() || (pos ? pos.lat + "," + pos.lon : name) };
   n.leg = $("fKm") ? num($("fKm").value) : 0; n.drive = $("fMin") ? num($("fMin").value) : 0;
   if ($("fStay")){ n.stay = num($("fStay").value); n.opt = $("fOpt").checked; }
+  if ($("fMeal")){ const g = id => $(id).value.trim(), fn = g("fdName");
+    n.food = $("fMeal").checked ? { name:fn, tel:g("fdTel"), q:g("fdQ") || (fn ? fn + ", " + name : ""), open:g("fdOpen"), close:g("fdClose"), alt:g("fdAlt") } : undefined; }
   const arr = raw(d);
   if (isNew){
     const nx = arr[idx];
@@ -823,13 +857,15 @@ async function unpack(t){
 // nada do link é aceito sem conferir: só textos curtos, números e horários válidos
 function cleanTrip(o){
   const txt = (v, n) => typeof v === "string" ? v.slice(0, n) : "", n = v => Number.isFinite(v) && v >= 0 && v < 10000 ? v : 0;
+  const hm = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : "";
   const days = o.trip.days.slice(0, 20).map((d, di) => {
     const seen = new Set();
     const stops = d.stops.slice(0, 60).map((x, i) => {
       let id = /^[\w-]{1,40}$/.test(x.id) ? x.id : "r" + di + "-" + i; if (seen.has(id)) id = "r" + di + "-" + i; seen.add(id);
       const ok = Number.isFinite(x.lat) && Number.isFinite(x.lon) && Math.abs(x.lat) <= 90 && Math.abs(x.lon) <= 180;
       return { id, name: txt(x.name, 60) || "Parada", q: txt(x.q, 200) || txt(x.name, 60), note: txt(x.note, 300), leg:n(x.leg), drive:n(x.drive), stay:n(x.stay),
-        opt: x.opt === true, fuel: x.fuel === true, lat: ok ? x.lat : null, lon: ok ? x.lon : null, r: n(x.r) || undefined };
+        opt: x.opt === true, fuel: x.fuel === true, lat: ok ? x.lat : null, lon: ok ? x.lon : null, r: n(x.r) || undefined,
+        food: x.food && typeof x.food === "object" ? { name:txt(x.food.name, 60), tel:txt(x.food.tel, 20).replace(/[^\d+() -]/g, ""), q:txt(x.food.q, 200), open:hm(x.food.open), close:hm(x.food.close), alt:txt(x.food.alt, 160) } : undefined };
     });
     if (stops.length < 2) throw 0;
     return { dest: txt(d.dest, 60), stops };
@@ -952,7 +988,8 @@ function statusText(){
     if (S.pause) out.push("⏸ Parados agora");
     if (F.N && !F.N.here) out.push(`Próxima: ${F.N.st.name} ~${clock(F.etaNext)} (faltam ~${Math.round(F.N.st.km - F.pos.km)} km)`);
     out.push(`Chegada em ${day.dest}: ~${clock(plan(last,"arr") + F.delay)} (${delayTag(F.delay)[0]})`);
-    const P = progress(); out.push(`Rodados ${Math.round(P.km)} de ${Math.round(P.total)} km (${P.pct}%)`);
+    const P = progress(), m = P.ahead.find(a => a.st.food); if (m) out.push(`🍽️ Almoço: ${m.st.food.name || m.st.name} ~${clock(m.eta)}`);
+    out.push(`Rodados ${Math.round(P.km)} de ${Math.round(P.total)} km (${P.pct}%)`);
     out.push(`⛽ ~${Math.round(Fu.left)} km de autonomia${Fu.bat >= 1 ? " (com a bateria)" : ""}`);
   }
   if (S.gps && S.gps.day === S.day && Date.now() - S.gps.t < 30*60000) out.push(`📍 https://maps.google.com/?q=${S.gps.lat.toFixed(5)},${S.gps.lon.toFixed(5)}`);
