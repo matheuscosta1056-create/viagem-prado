@@ -1077,8 +1077,9 @@ async function syncNow(){
       if (g.status === 404){ S.live = null; save(false); render(); toast("O acompanhamento ao vivo foi encerrado"); return; }
       if (g.status === 200){
         const rem = await unseal(live.key, g.body.data); if (S.live !== live) return;
+        const keep = live.tok ? JSON.parse(J(rem)) : null; // cópia: a tela não pode mexer na versão de comparação
         applyState(live.tok ? merge(live.shadow, snapshot(), rem) : rem);
-        live.rev = g.body.rev; live.at = g.body.at; live.shadow = live.tok ? rem : null;
+        live.rev = g.body.rev; live.at = g.body.at; live.shadow = keep;
       } else if (g.status !== 204) throw 0;
       lastOk = Date.now();
       const mine = snapshot();
@@ -1137,7 +1138,7 @@ async function joinLive(text){
     if (i !== 1) return;
   }
   if (watchId !== null) gpsStop();
-  S = fresh(); S.live = live; live.rev = g.body.rev; live.at = g.body.at; live.shadow = live.tok ? rem : null; lastOk = Date.now(); editing = false;
+  S = fresh(); S.live = live; live.rev = g.body.rev; live.at = g.body.at; live.shadow = live.tok ? JSON.parse(J(rem)) : null; lastOk = Date.now(); editing = false;
   applyState(rem); S.day = live.day; save(false); render(); scrollTo(0,0);
 }
 async function endLive(){
